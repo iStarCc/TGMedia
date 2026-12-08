@@ -37,7 +37,6 @@ backend/          FastAPI + TDLib，下载和任务调度
 frontend/         Vue 3 前端
 Apps/tgmedia/     飞牛应用包（manifest、cmd、wizard 等）
 scripts/          build.sh、dev.sh
-fnnas-developer/  飞牛开发文档（git submodule）
 version.json      版本号和 changelog，应用内更新检测也读这个
 ```
 
@@ -56,10 +55,4 @@ tag 名必须和 `version.json` 里的版本一致（带 `v` 前缀，如 `v1.0.
 
 ## 开发文档
 
-飞牛应用开发文档在 submodule 里：
-
-```bash
-git submodule update --init --recursive
-```
-
-在线版：[fnnas-developer](https://github.com/iStarCc/fnnas-developer)
+[飞牛应用开放平台](https://developer.fnnas.com)
