@@ -67,7 +67,7 @@ async def create_account(req: CreateAccountRequest):
     db = await get_db()
     try:
         cursor = await db.execute(
-            "INSERT INTO accounts (phone, api_id, api_hash, session_file) VALUES (?, ?, ?, ?)",
+            "INSERT INTO accounts (phone, api_id, api_hash, session_file, is_active) VALUES (?, ?, ?, ?, 0)",
             (req.phone, req.api_id, req.api_hash, ""),
         )
         await db.commit()
@@ -95,23 +95,27 @@ async def send_code(req: SendCodeRequest):
         raise HTTPException(400, str(e))
 
 
+async def _activate_account(account_id: int, user: dict) -> None:
+    """登录成功后写入用户信息并启用账户，随后启动事件监听"""
+    db = await get_db()
+    await db.execute(
+        """UPDATE accounts SET telegram_id=?, first_name=?, last_name=?, username=?, is_active=1
+           WHERE id=?""",
+        (user["id"], user["first_name"], user["last_name"], user["username"], account_id),
+    )
+    await db.commit()
+
+    await _download_avatar(account_id)
+    await start_event_listener()
+
+
 @router.post("/verify")
 async def verify(req: VerifyRequest):
     try:
         user = await tg_manager.sign_in(
             req.account_id, req.phone, req.code, req.phone_code_hash
         )
-
-        db = await get_db()
-        await db.execute(
-            """UPDATE accounts SET telegram_id=?, first_name=?, last_name=?, username=?
-               WHERE id=?""",
-            (user["id"], user["first_name"], user["last_name"], user["username"], req.account_id),
-        )
-        await db.commit()
-
-        await _download_avatar(req.account_id)
-        await start_event_listener()
+        await _activate_account(req.account_id, user)
         return {"user": user}
     except Exception as e:
         error_msg = str(e)
@@ -124,17 +128,7 @@ async def verify(req: VerifyRequest):
 async def verify_2fa(req: TwoFARequest):
     try:
         user = await tg_manager.sign_in_2fa(req.account_id, req.password)
-
-        db = await get_db()
-        await db.execute(
-            """UPDATE accounts SET telegram_id=?, first_name=?, last_name=?, username=?
-               WHERE id=?""",
-            (user["id"], user["first_name"], user["last_name"], user["username"], req.account_id),
-        )
-        await db.commit()
-
-        await _download_avatar(req.account_id)
-        await start_event_listener()
+        await _activate_account(req.account_id, user)
         return {"user": user}
     except Exception as e:
         raise HTTPException(400, str(e))
