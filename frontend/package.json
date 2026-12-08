@@ -11,6 +11,7 @@
   "dependencies": {
     "@fontsource/material-symbols-rounded": "^5.3.0",
     "@phosphor-icons/vue": "^2.2.1",
+    "@trimjs/web-app": "^0.7.0",
     "pinia": "^3.0.2",
     "vue": "^3.5.16",
     "vue-router": "^4.5.1"

@@ -1,11 +1,12 @@
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app.database import get_db
 from app.models.media import MediaFileResponse, MediaListResponse
+from app.routers.fs import ensure_user_permission
 from app.services.file_manager import get_caption, get_file_size, get_filename, get_media_type
 
 router = APIRouter(prefix="/api/media", tags=["media"])
@@ -149,7 +150,7 @@ async def get_media_message(media_id: int) -> MediaMessageResponse:
 
 
 @router.get("/{media_id}/preview")
-async def preview_media(media_id: int):
+async def preview_media(media_id: int, uid: str | None = Header(None, alias="X-Trim-Userid")):
     db = await get_db()
     rows = await db.execute_fetchall(
         "SELECT file_path, filename FROM media_files WHERE id=?", (media_id,)
@@ -159,13 +160,14 @@ async def preview_media(media_id: int):
     file_path = Path(rows[0]["file_path"])
     if not file_path.exists():
         raise HTTPException(404, "文件已被删除")
+    await ensure_user_permission(uid, file_path, "readable")
     ext = file_path.suffix.lower()
     mime = _MIME_MAP.get(ext, "application/octet-stream")
     return FileResponse(path=str(file_path), media_type=mime)
 
 
 @router.get("/{media_id}/download")
-async def download_media(media_id: int):
+async def download_media(media_id: int, uid: str | None = Header(None, alias="X-Trim-Userid")):
     db = await get_db()
     rows = await db.execute_fetchall(
         "SELECT file_path, filename FROM media_files WHERE id=?", (media_id,)
@@ -175,6 +177,7 @@ async def download_media(media_id: int):
     file_path = Path(rows[0]["file_path"])
     if not file_path.exists():
         raise HTTPException(404, "文件已被删除")
+    await ensure_user_permission(uid, file_path, "readable")
     return FileResponse(
         path=str(file_path),
         filename=rows[0]["filename"],
@@ -183,12 +186,13 @@ async def download_media(media_id: int):
 
 
 @router.delete("/{media_id}")
-async def delete_media(media_id: int):
+async def delete_media(media_id: int, uid: str | None = Header(None, alias="X-Trim-Userid")):
     db = await get_db()
     rows = await db.execute_fetchall("SELECT file_path FROM media_files WHERE id=?", (media_id,))
     if rows:
         path = Path(rows[0]["file_path"])
         if path.exists():
+            await ensure_user_permission(uid, path, "deletable")
             path.unlink()
     await db.execute("DELETE FROM media_files WHERE id=?", (media_id,))
     await db.commit()

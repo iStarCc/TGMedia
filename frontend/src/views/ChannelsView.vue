@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref, computed, nextTick } from "vue";
 import { useApiError } from "@/composables/useApiError";
 import MIcon from "@/components/common/MIcon.vue";
+import DownloadPathInput from "@/components/common/DownloadPathInput.vue";
 import { useChannelsStore, type Channel } from "@/stores/channels";
 import { useAccountsStore } from "@/stores/accounts";
 import { apiFetch, apiUrl } from "@/utils/api";
@@ -940,12 +941,11 @@ onUnmounted(cleanupSearchObserver);
                   </button>
                 </div>
               </div>
-              <input
+              <DownloadPathInput
                 v-if="!cfgPathUseGlobal"
                 v-model="cfgDownloadPath"
-                type="text"
                 placeholder="自定义下载路径"
-                class="w-full rounded-lg border border-surface-border bg-surface px-3 py-1.5 text-xs outline-none focus:border-primary font-mono"
+                compact
               />
               <p v-else class="text-xs text-text-muted font-mono">{{ (globalSettings as Record<string,unknown>).download_path || (globalSettings as Record<string,unknown>).data_dir || '默认路径' }}</p>
             </div>

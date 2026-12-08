@@ -11,6 +11,7 @@ from pytdbot import types
 from app.config import settings
 from app.database import get_db
 from app.models.channel import ChannelCreate, ChannelResponse, ChannelUpdate
+from app.routers.fs import ensure_download_path_authorized
 from app.services.file_manager import get_caption, get_file_size, get_filename, get_media_type
 from app.services.telegram import tg_manager
 
@@ -131,6 +132,11 @@ async def get_channel_photo(channel_id: int):
 @router.put("/{channel_id}")
 async def update_channel(channel_id: int, req: ChannelUpdate):
     db = await get_db()
+
+    if req.download_path:
+        row = await db.execute_fetchall("SELECT download_path FROM channels WHERE id=?", (channel_id,))
+        if not row or row[0]["download_path"] != req.download_path:
+            await ensure_download_path_authorized(req.download_path)
 
     should_catchup = False
     if req.auto_download is True:

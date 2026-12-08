@@ -10,7 +10,7 @@ from starlette.responses import FileResponse
 from app.config import settings
 from app.database import close_db, get_db
 from app.version import APP_VERSION
-from app.routers import auth, channels, media, settings as settings_router, stats, tasks, version
+from app.routers import auth, channels, fs, media, settings as settings_router, stats, tasks, version
 from app.services.file_manager import ensure_dirs
 from app.services.scheduler import start_cache_cleaner, start_event_listener, start_stats_broadcaster, stop_event_listener
 from app.services.telegram import tg_manager
@@ -69,6 +69,7 @@ _fastapi = FastAPI(
 _fastapi.include_router(auth.router)
 _fastapi.include_router(channels.router)
 _fastapi.include_router(tasks.router)
+_fastapi.include_router(fs.router)
 _fastapi.include_router(media.router)
 _fastapi.include_router(stats.router)
 _fastapi.include_router(settings_router.router)

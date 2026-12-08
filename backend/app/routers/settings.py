@@ -2,6 +2,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from app.config import settings
+from app.routers.fs import ensure_download_path_authorized
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
@@ -49,6 +50,8 @@ async def get_settings() -> SettingsResponse:
 
 @router.put("")
 async def update_settings(req: SettingsUpdate):
+    if req.download_path is not None and req.download_path != settings.download_path:
+        await ensure_download_path_authorized(req.download_path)
     if req.max_concurrent is not None:
         settings.max_concurrent = req.max_concurrent
     if req.auto_download is not None:

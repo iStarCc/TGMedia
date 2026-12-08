@@ -4,5 +4,6 @@ pytdbot[tdjson]==0.10.1
 tdjson==1.8.65
 aiosqlite>=0.21
 aiofiles>=24.1
+httpx>=0.28
 pydantic>=2.10
 pydantic-settings>=2.7

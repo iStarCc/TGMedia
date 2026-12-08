@@ -7,6 +7,7 @@ import { useAccountsStore, type Account } from "@/stores/accounts";
 import { apiFetch, apiUrl } from "@/utils/api";
 import { readApiError } from "@/utils/apiError";
 import CountryCodeSelect from "@/components/common/CountryCodeSelect.vue";
+import DownloadPathInput from "@/components/common/DownloadPathInput.vue";
 import AboutPanel from "@/components/settings/AboutPanel.vue";
 import { useVersionStore } from "@/stores/version";
 
@@ -344,12 +345,7 @@ onMounted(() => {
         <h3 class="text-sm font-semibold">存储路径</h3>
         <div class="mt-3">
           <label class="block text-xs text-text-secondary mb-1">下载保存目录</label>
-          <input
-            v-model="appSettings.download_path"
-            type="text"
-            :placeholder="appSettings.data_dir"
-            class="w-full rounded-lg border border-surface-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary font-mono"
-          />
+          <DownloadPathInput v-model="appSettings.download_path" :placeholder="appSettings.data_dir" />
           <p class="mt-1 text-xs text-text-muted">留空则使用默认路径: {{ appSettings.data_dir }}</p>
           <div class="mt-4 flex items-center justify-between rounded-lg border border-surface-border bg-surface px-3 py-2.5">
             <div>
