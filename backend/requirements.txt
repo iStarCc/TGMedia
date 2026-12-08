@@ -1,6 +1,7 @@
 fastapi>=0.115
 uvicorn[standard]>=0.34
-pytdbot[tdjson]>=0.10
+pytdbot[tdjson]==0.10.1
+tdjson==1.8.65
 aiosqlite>=0.21
 aiofiles>=24.1
 pydantic>=2.10

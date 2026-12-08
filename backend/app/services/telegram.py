@@ -3,7 +3,7 @@ import logging
 import shutil
 from pathlib import Path
 
-from pytdbot import Client, types
+from pytdbot import Client, ClientManager, types
 
 from app.config import settings
 
@@ -11,9 +11,14 @@ logger = logging.getLogger(__name__)
 
 
 class TelegramManager:
-    """管理多个 Telegram 账户的 TDLib 客户端"""
+    """管理多个 Telegram 账户的 TDLib 客户端
+
+    TDLib 的 receive 只能在单线程调用，所有账户必须共享同一个 ClientManager（单接收线程）
+    """
 
     def __init__(self):
+        self._manager: ClientManager | None = None
+        self._client_lock = asyncio.Lock()
         self._clients: dict[int, Client] = {}
         self._credentials: dict[int, tuple[int, str]] = {}
         self._auth_states: dict[int, str] = {}
@@ -26,11 +31,21 @@ class TelegramManager:
         self._credentials[account_id] = (api_id, api_hash)
 
     async def get_client(self, account_id: int) -> Client:
-        if account_id in self._clients:
-            client = self._clients[account_id]
-            if client.is_running:
+        async with self._client_lock:
+            client = self._clients.get(account_id)
+            if client and client.is_running is not False:
                 return client
+            await self._release_client(account_id)
+            client = await self._create_client(account_id)
 
+        await self._wait_for_auth_state(
+            account_id,
+            {"authorizationStateReady", "authorizationStateWaitPhoneNumber"},
+            timeout=15,
+        )
+        return client
+
+    async def _create_client(self, account_id: int) -> Client:
         if account_id not in self._credentials:
             from app.database import get_db
             db = await get_db()
@@ -53,21 +68,19 @@ class TelegramManager:
             user_bot=True,
             td_verbosity=1,
             td_log=types.LogStreamFile(
-                path=str(Path(settings.var_dir) / f"tdlib_{account_id}.log"),
+                path=str(Path(settings.var_dir) / "tdlib.log"),
                 max_file_size=10 * 1024 * 1024,
             ),
             workers=4,
         )
 
         self._setup_auth_handler(client, account_id)
-        await client.start(wait_login=False)
+        if self._manager is None:
+            self._manager = ClientManager(clients=[], loop=asyncio.get_running_loop())
+            await self._manager.start()
+        self._auth_states.pop(account_id, None)
         self._clients[account_id] = client
-
-        await self._wait_for_auth_state(
-            account_id,
-            {"authorizationStateReady", "authorizationStateWaitPhoneNumber"},
-            timeout=15,
-        )
+        await self._manager.add_client(client, start_client=True)
         return client
 
     def _setup_auth_handler(self, client: Client, account_id: int) -> None:
@@ -148,18 +161,26 @@ class TelegramManager:
         )
         return await self._get_user_info(client)
 
-    async def logout(self, account_id: int) -> None:
-        client = self._clients.get(account_id)
-        if client and client.is_running:
+    async def _release_client(self, account_id: int, log_out: bool = False) -> None:
+        client = self._clients.pop(account_id, None)
+        if not client:
+            return
+        if client.is_running is not False:
             try:
-                await client.logOut()
-            except Exception:
-                pass
-            try:
+                if log_out:
+                    await client.logOut()
                 await client.stop()
-            except Exception:
+            except Exception as e:
+                logger.warning("Failed to stop client for account %d: %s", account_id, e)
+        if self._manager and client.client_id is not None:
+            try:
+                await self._manager.delete_client(client.client_id)
+            except ValueError:
                 pass
-        self._clients.pop(account_id, None)
+
+    async def logout(self, account_id: int) -> None:
+        async with self._client_lock:
+            await self._release_client(account_id, log_out=True)
         self._credentials.pop(account_id, None)
         self._auth_states.pop(account_id, None)
 
@@ -168,20 +189,14 @@ class TelegramManager:
             shutil.rmtree(files_dir, ignore_errors=True)
 
     async def stop_all(self) -> None:
-        for account_id, client in list(self._clients.items()):
-            try:
-                if client.is_running:
-                    await client.stop()
-            except Exception:
-                pass
-        self._clients.clear()
+        async with self._client_lock:
+            for account_id in list(self._clients):
+                await self._release_client(account_id)
+            if self._manager:
+                await self._manager.close()
+                self._manager = None
         self._credentials.clear()
         self._auth_states.clear()
-
-    async def disconnect(self, account_id: int) -> None:
-        client = self._clients.pop(account_id, None)
-        if client and client.is_running:
-            await client.stop()
 
     def get_all_clients(self) -> dict[int, Client]:
         return {k: v for k, v in self._clients.items() if v.is_running}
